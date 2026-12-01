@@ -3,6 +3,7 @@ import { checkRateLimit } from "../_shared/rateLimiter.ts";
 import { createUserClient } from "../_shared/supabaseClient.ts";
 import { jsonResponse, errorResponse } from "../_shared/response.ts";
 import { validateSignupInput } from "./validator.ts";
+import { parseJsonBody } from "../_shared/request.ts";
 
 export async function handleSignup(req: Request): Promise<Response> {
     // Handling CORS preflight.
@@ -28,8 +29,12 @@ export async function handleSignup(req: Request): Promise<Response> {
     }
 
     try {
-        // Parsing incoming JSON body.
-        const rawBody: unknown = await req.json();
+        // Parsing incoming JSON body with size guardrail.
+        const parsed = await parseJsonBody(req, { maxBytes: 8 * 1024 });
+        if (!parsed.ok) {
+            return parsed.response
+        }
+        const rawBody = parsed.data
 
         // Validating signup fields.
         const validation = validateSignupInput(rawBody);
