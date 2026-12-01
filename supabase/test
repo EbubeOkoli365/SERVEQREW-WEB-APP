@@ -1,0 +1,3 @@
+// npx supabase start - starts supabase stack or so.
+// npx supabase stop - stops local supabase containers after coding or something like that.
+// npx supabase functions serve file name(eg: signup) - to start server.

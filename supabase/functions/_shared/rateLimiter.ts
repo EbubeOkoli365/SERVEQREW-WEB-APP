@@ -14,7 +14,7 @@ export interface RateLimitOptions {
 const store = new Map<string, RateLimitEntry>();
 
 export function checkRateLimit(req: Request, options: RateLimitOptions): Response | null {
-    const maxRequests = options.maxRequests ?? 3;
+    const maxRequests = options.maxRequests ?? 4;
     const windowMs = options.windowMs ?? 60_000;
     const prefix = options.prefix ?? "global";
 
