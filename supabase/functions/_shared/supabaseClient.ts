@@ -14,12 +14,13 @@ export function createUserClient(req?: Request): SupabaseClient {
     return createClient(
         getEnv("SUPABASE_URL"),
         getEnv("SUPABASE_ANON_KEY"),
-        authHeader ? {
-            global: {
-                headers: { Authorization: authHeader },
-            },
-        }
-        : undefined
+        authHeader
+            ? {
+                  global: {
+                      headers: { Authorization: authHeader },
+                  },
+              }
+            : undefined
     );
 }
 
@@ -34,4 +35,4 @@ export function createAdminClient(): SupabaseClient {
             },
         }
     );
-} 
+}

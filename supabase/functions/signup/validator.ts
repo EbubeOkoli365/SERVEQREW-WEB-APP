@@ -1,49 +1,50 @@
-import { signupRequest } from './types.ts';
+import type { signupRequest } from './types.ts';
+import { sanitizeName, sanitizeEmail } from '../_shared/sanitizer.ts';
 
-export type ValidationResult = 
-| { valid: true; data: signupRequest }
+export type ValidationResult<T> = 
+| { valid: true; data: T }
 | { valid: false; errors: Record<string, string> };
 
-export function validateSignupInput(input: unknown): ValidationResult {
-    const errors: Record<string, string> = {};
-
-    // 1. Checking if input is an object or is empty. 
-    if (typeof input !== 'object' || !input) {
-        return {valid: false, errors: {message: 'Invalid request body format'}};
+export function validateSignupInput(input: unknown): ValidationResult<signupRequest> {
+    if (typeof input !== "object" || input == null || Array.isArray(input)) {
+        return {
+            valid: false,
+            errors: { body: "Request body must be a JSON object."},
+        };
     }
 
-    // Casting input to a record so we can check properties safely.
     const body = input as Record<string, unknown>;
+    const errors: Record<string, string> = {};
 
-    // 2. Validating required fields. 
+    // Validating required fields. 
     // Full name.
-    const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : "";
+    const fullName = sanitizeName(body.fullName);
     if (!fullName) {
         errors.fullName = "Full name is required.";
     } else if (fullName.length < 3 || fullName.length > 30) {
-        errors.fullName = "Full name must be between 3 and 30 characters long.";
+        errors.fullName = "Full name must be between 3 and 30 characters long.";        
     }
 
     // Email.
-    const email = typeof body.email === 'string' ? body.email.trim() : "";
+    const email = sanitizeEmail(body.email);
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!email) {
         errors.email = "Email is required.";
-    } else if (email.length < 3 || email.length > 70) {
-        errors.email = "Email must be between 3 and 70 characters long.";
+    } else if (email.length < 4 || email.length > 70) {
+        errors.email = "Email must be between 4 and 70 characters long."
     } else if (!emailRegex.test(email)) {
-        errors.email = "Please enter a valid email address.";
+        errors.email = "Please enter a valid email address."
     }
 
     // Password.
-    const password = typeof body.password === 'string' ? body.password.trim() : "";
+    const password = typeof body.password === "string" ? body.password : "";
     if (!password) {
-        errors.password = "Password is required.";
-    } else if (password.length < 4 || password.length > 8) {
-        errors.password = "Password must be between 4 and 8 characters long.";
+        errors.password = "Password is required."
+    } else if (password.length < 6 || password.length > 8) {
+        errors.password = "Password must be between 6 and 8 characters long.";
     }
-
-    // 3. Returning results.
+    
+    // Returning results.
     if (Object.keys(errors).length > 0) {
         return { valid: false, errors };
     }
