@@ -14,7 +14,7 @@ export async function withTimeout<T>(
     timeoutMs: number,
     onTimeout?: () => void 
 ): Promise<T> {
-    let timerId: number | undefined;
+    let timerId: ReturnType<typeof setTimeout> | undefined;
 
     const timeoutPromise = new Promise<never>((_, reject) => {
         timerId = setTimeout(() => {
