@@ -4,10 +4,10 @@ import { createUserClient } from "../_shared/supabaseClient.ts";
 import { jsonResponse, errorResponse } from "../_shared/response.ts";
 import { validateSignupInput } from "./validator.ts";
 import { parseJsonBody } from "../_shared/request.ts";
-import { RequestTimeoutError, withTimeout } from "../_shared/timeout.ts"; 
+import { RequestTimeoutError, withTimeout } from "../_shared/timeout.ts";
 
 export async function handleSignup(req: Request): Promise<Response> {
-    // Handling CORS preflight.
+    // CORS preflight.
     const corsResponse = handleCors(req);
     if (corsResponse) {
         return corsResponse;
@@ -18,38 +18,46 @@ export async function handleSignup(req: Request): Promise<Response> {
         return errorResponse("Method not allowed. Use POST.", 405);
     }
 
-    // Applying rate limiting (max 3 signup attempts per min per IP).
+    // Rate limiting signup attempts.
     const rateLimitResponse = checkRateLimit(req, {
         maxRequests: 4,
         windowMs: 60_000,
         prefix: "signup",
     });
-
     if (rateLimitResponse) {
         return rateLimitResponse;
     }
 
     try {
-        // Parsing incoming JSON body with size guardrail.
+        // Parsing JSON body with size guardrail.
         const parsed = await parseJsonBody(req, { maxBytes: 8 * 1024 });
         if (!parsed.ok) {
-            return parsed.response
+            return parsed.response;
         }
-        const rawBody = parsed.data
 
         // Validating signup fields.
-        const validation = validateSignupInput(rawBody);
+        const validation = validateSignupInput(parsed.data);
         if (!validation.valid) {
             return errorResponse("Validation failed.", 400, validation.errors);
         }
 
-        let authData;
+        const { fullName, email, password } = validation.data;
+        const supabase = createUserClient();
+
+        // Creating user in Supabase Auth with timeout protection.
+        type signUpResult = Awaited<ReturnType<typeof supabase.auth.signUp>>;
+
+        let authResult: signUpResult;
         try {
-            authData = await withTimeout(
+            authResult = await withTimeout(
                 supabase.auth.signUp({
-                    email: validation.data.email,
-                    password: validation.data.password,
-                    options: { data: { full_name: validation.data.fullName }},
+                    email,
+                    password,
+                    options: {
+                        data: {
+                            full_name: fullName,
+                        },
+                    },
                 }),
                 6000
             );
@@ -63,24 +71,7 @@ export async function handleSignup(req: Request): Promise<Response> {
             throw err;
         }
 
-        if (authData.error) {
-            return errorResponse(authData.error.message, 400);
-        }
-
-        const { fullName, email, password } = validation.data;
-
-        // Creating user in supabase auth.
-        const supabase = createUserClient();
-        const { data, error } = await supabase.auth.signUp({
-            email,
-            password,
-            options: {
-                data: {
-                    full_name: fullName,
-                },
-            },
-        });
-
+        const { error } = authResult;
         if (error) {
             console.error("Supabase auth signup error.", {
                 message: error.message,
@@ -91,7 +82,7 @@ export async function handleSignup(req: Request): Promise<Response> {
             const msg = error.message.toLowerCase();
 
             if (
-                error.code === "email_exits" ||
+                error.code === "email_exists" ||
                 error.code === "user_already_exists" ||
                 msg.includes("already registered") ||
                 msg.includes("already exists")
@@ -103,18 +94,21 @@ export async function handleSignup(req: Request): Promise<Response> {
                 return errorResponse("Password does not meet security requirements.", 400);
             }
 
-            return errorResponse("Unable to complete signup right now. Please try again later.", 400);
+            return errorResponse(
+                "Unable to complete signup right now. Please try again later.",
+                400
+            );
         }
 
         return jsonResponse(
             {
-                message: "Signup successful."
+                message: "Signup successful.",
             },
             201
         );
     } catch (err) {
-        console.error("Signup handler error: ", err);
-        return errorResponse("Invalid JSON payload or internal server error.", 500);
+        console.error("Signup handler error:", err);
+        return errorResponse("Internal server error.", 500);
     }
 }
 
