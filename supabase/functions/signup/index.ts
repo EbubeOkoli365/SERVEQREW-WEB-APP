@@ -4,6 +4,7 @@ import { createUserClient } from "../_shared/supabaseClient.ts";
 import { jsonResponse, errorResponse } from "../_shared/response.ts";
 import { validateSignupInput } from "./validator.ts";
 import { parseJsonBody } from "../_shared/request.ts";
+import { RequestTimeoutError, withTimeout } from "../_shared/timeout.ts"; 
 
 export async function handleSignup(req: Request): Promise<Response> {
     // Handling CORS preflight.
@@ -40,6 +41,30 @@ export async function handleSignup(req: Request): Promise<Response> {
         const validation = validateSignupInput(rawBody);
         if (!validation.valid) {
             return errorResponse("Validation failed.", 400, validation.errors);
+        }
+
+        let authData;
+        try {
+            authData = await withTimeout(
+                supabase.auth.signUp({
+                    email: validation.data.email,
+                    password: validation.data.password,
+                    options: { data: { full_name: validation.data.fullName }},
+                }),
+                6000
+            );
+        } catch (err) {
+            if (err instanceof RequestTimeoutError) {
+                return errorResponse(
+                    "The request timed out while processing. Please try again later.",
+                    504
+                );
+            }
+            throw err;
+        }
+
+        if (authData.error) {
+            return errorResponse(authData.error.message, 400);
         }
 
         const { fullName, email, password } = validation.data;
