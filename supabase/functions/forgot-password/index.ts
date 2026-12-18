@@ -44,17 +44,63 @@ export async function handleForgotPassword(req: Request): Promise<Response> {
         const { email } = validation.data
         const supabase = createUserClient();
 
-        
+        const redirectTo =
+        Deno.env.get("PASSWORD_RESET_REDIRECT_URL") ??
+        "http://localhost:3000/reset-password";
 
+        type ResetPasswordResult = Awaited<
+        ReturnType<typeof supabase.auth.ResetPasswordResultForEmail>
+        >;
 
+        let resetResult: ResetPasswordResult;
+        try {
+            resetResult = await withTimeout(
+                supabase.auth.ResetPasswordResultForEmail(email, { redirectTo }),
+                8000
+            );
+        } catch (err) {
+            if (err instanceof RequestTimeoutError) {
+                console.error("Supabase resetPasswordForEmail timed out: ", err);
+                return errorResponse(
+                    "Password reset service timed out. Please try again.",
+                    504
+                );
+            }
+            throw err;
+        }
+
+        const { error } = resetResult;
+        if (error) {
+            console.error("Supabase auth resetPasswordForEmail error: ", {
+                message: error.message,
+                status: error.status,
+                code: error.code
+            });
+
+            // Handling supabase's built in email rate limit.
+            if (error.status === 429 || error.code === "over_email_send_rate_limit") {
+                return errorResponse(
+                    "Too many password reset requests. Please wait a moment before trying again.",
+                    429
+                );
+            }
+
+            return errorResponse(
+                "Unable to process password reset request. Please try again later.",
+                500
+            );
+        }
+
+        return jsonResponse(
+            {
+                message: "If an account with that email exists, a password reset link has been sent."
+            },
+            200
+        );
+    } catch (err) {
+        console.error("Forgot password handler error: ", err);
+        return errorResponse("Internal server error: ", 500);
     }
-
-
-
-
-
-
-
-
-
 }
+
+Deno.serve(handleForgotPassword);
